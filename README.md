@@ -20,6 +20,25 @@ With 10 million random numbers, `S = 8` took 34.4 s and plain merge sort took 41
 
 The number of comparisons closely follows the estimate `n log2(n/S) + nS/4`.
 
+### Computing the comparison counts faster
+
+Each comparison count is deterministic: it depends on the input and on `S`, not on how long the sort takes. [`fast_counts.py`](project1_hybrid_sort/fast_counts.py) uses that to derive the exact counts without executing every comparison in the interpreter.
+
+**Bottleneck.** In `hybrid_sort.py`, every key comparison is a separate step in the Python interpreter, with its own index arithmetic and counter update. At 10 million elements that is over 220 million iterations, so interpreter overhead dominates the running time.
+
+**What changed**
+
+| Step | Original | `fast_counts.py` | Why the count is the same |
+|---|---|---|---|
+| Merge two sorted halves, `m` elements in total | `O(m)` interpreted comparisons | One binary search, `O(log m)`, and a merge in compiled code | A merge stops when one half is exhausted, so comparisons = `m` - elements left over |
+| Insert the key at position `i` | `O(i)` interpreted comparisons | One binary search, `O(log i)`, and a block move | A key is compared with each larger element before it, plus one that ends the loop unless it goes to the front |
+
+The merge itself uses `list.sort()`. Timsort detects the two sorted runs and merges them in linear time in C. The recursion and the split points are those of `hybrid_sort.py`, and the asymptotic cost is still `O(n log n)`: the gain is a smaller constant factor.
+
+**Result.** For `n` = 10 million and `S = 8`, one run fell from 37.3 s to 9.5 s on the same computer, about 4 times faster. All 60 counts in the [saved results](project1_hybrid_sort/results/benchmark_results.csv) were reproduced exactly, and a unit test compares both versions on 300 random lists.
+
+**Scope.** This is used for comparison counts only. The CPU-time experiment still runs the original sorts, because their running time is what it measures, and its results haven't changed. The faster version also holds the data in Python lists, so it needs more memory than the compact arrays.
+
 ## 2. Dijkstra's algorithm, two ways
 
 - **Adjacency matrix and an unsorted array:** O(V²), whatever the number of edges.
@@ -53,6 +72,9 @@ python -m unittest discover -s tests        # run the tests
 pip install -r requirements.txt             # matplotlib, for the plots
 cd project2_dijkstra
 python benchmark.py --quick                 # a small experiment
+
+cd ../project1_hybrid_sort
+python benchmark.py --counts-only           # all the comparison counts, in a few minutes
 ```
 
 On some computers the command is `python3`. Your own results go into a `my_results` folder. The numbers above come from the saved runs in each `results` folder, and times will differ on another computer.
@@ -60,6 +82,7 @@ On some computers the command is `python3`. Your own results go into a `my_resul
 ## How it was checked
 
 - **Sorting:** compared with Python's own `sorted` on 300 random lists.
+- **Comparison counts:** the two ways of counting agree on 300 random lists and on all 60 saved results.
 - **Dijkstra:** compared with Bellman-Ford on 200 random graphs.
 - **Knapsack:** compared with brute force on 300 random instances.
 

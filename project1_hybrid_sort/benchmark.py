@@ -2,6 +2,7 @@
 
     python benchmark.py --quick        small run, under a minute
     python benchmark.py --full         up to 10 million numbers (allow about 40 minutes)
+    python benchmark.py --counts-only  the comparison counts of --full, without timing (a few minutes)
     python benchmark.py --plots-only   redraw the plots from results/benchmark_results.csv
 """
 import argparse
@@ -13,9 +14,12 @@ import time
 from array import array
 from pathlib import Path
 
+from fast_counts import sort_and_count
 from hybrid_sort import hybrid_merge_sort, merge_sort
 
 RESULTS = Path(__file__).parent / "results"
+FULL_SIZES = [1_000, 10_000, 100_000, 1_000_000, 5_000_000, 10_000_000]
+FULL_THRESHOLDS = [1, 4, 8, 16, 24, 32, 48, 64, 96]
 FIELDS = ["algorithm", "n", "S", "comparisons", "cpu_time_seconds", "is_sorted"]
 
 
@@ -58,6 +62,20 @@ def run_experiment(sizes, thresholds, repeats, path):
                 f.flush()
                 print(f"n={n:<11,} {algorithm:6s} S={S:<3} {row['cpu_time_seconds']:9.3f}s "
                       f"{row['comparisons']:>13,} comparisons")
+
+
+def run_counts(sizes, thresholds, path):
+    """Comparison counts only. Nothing is timed, because fast_counts.py is not the algorithm's speed."""
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["algorithm", "n", "S", "comparisons"])
+        for n in sizes:
+            data = random_data(n, seed=2001 + n)
+            for algorithm, S in [("hybrid", S) for S in thresholds] + [("merge", 0)]:
+                comparisons = sort_and_count(data, max(S, 1))[1]
+                writer.writerow([algorithm, n, S, comparisons])
+                f.flush()
+                print(f"n={n:<11,} {algorithm:6s} S={S:<3} {comparisons:>13,} comparisons")
 
 
 def load(path):
@@ -120,6 +138,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--quick", action="store_true")
     mode.add_argument("--full", action="store_true")
+    mode.add_argument("--counts-only", action="store_true")
     mode.add_argument("--plots-only", action="store_true")
     parser.add_argument("--repeats", type=int, default=3, help="timing repeats; the median is kept")
     parser.add_argument("--out", type=Path, default=None, help="folder for the results")
@@ -127,12 +146,15 @@ def main():
 
     out = args.out or (RESULTS if args.plots_only else RESULTS.parent / "my_results")
     out.mkdir(parents=True, exist_ok=True)
+    if args.counts_only:
+        run_counts(FULL_SIZES, FULL_THRESHOLDS, out / "comparison_counts.csv")
+        print(f"Results are in {out}")
+        return
     path = out / "benchmark_results.csv"
     if args.quick:
         run_experiment([1_000, 5_000, 10_000, 50_000], [1, 4, 8, 16, 32, 64], args.repeats, path)
     elif args.full:
-        run_experiment([1_000, 10_000, 100_000, 1_000_000, 5_000_000, 10_000_000],
-                       [1, 4, 8, 16, 24, 32, 48, 64, 96], args.repeats, path)
+        run_experiment(FULL_SIZES, FULL_THRESHOLDS, args.repeats, path)
     rows = load(path)
     make_plots(rows, out)
     print(f"Fastest S on average: {best_threshold(rows)}. Results are in {out}")

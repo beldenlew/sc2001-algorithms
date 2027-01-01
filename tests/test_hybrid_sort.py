@@ -3,6 +3,7 @@ import unittest
 from array import array
 
 import context  # noqa: F401  (sets up the import path)
+from fast_counts import sort_and_count
 from hybrid_sort import hybrid_merge_sort, merge_sort
 
 
@@ -18,6 +19,19 @@ class HybridSortTests(unittest.TestCase):
             a = data[:]
             merge_sort(a)
             self.assertEqual(a, sorted(data))
+
+    def test_fast_counts_are_identical(self):
+        rng = random.Random(2002)
+        for _ in range(300):
+            largest = rng.choice([3, 1000])  # many repeated values, or few
+            data = [rng.randint(1, largest) for _ in range(rng.randint(0, 300))]
+            for S in (1, 2, 4, 16, 33):
+                a = data[:]
+                comparisons = hybrid_merge_sort(a, S)
+                self.assertEqual(sort_and_count(data, S), (a, comparisons))
+            a = data[:]
+            comparisons = merge_sort(a)
+            self.assertEqual(sort_and_count(data), (a, comparisons))
 
     def test_threshold_one_is_ordinary_merge_sort(self):
         rng = random.Random(1)
